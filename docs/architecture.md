@@ -1,8 +1,40 @@
 # LunarLander training accelerator: architecture
 
-Agreed design decisions as of 2026-12-22. Nothing here is built yet. Numbers
-marked "estimate" are hand calculations, to be replaced by simulation and
-Vivado reports.
+Agreed design decisions and status as of 2026-12-22. Numbers marked "estimate"
+are hand calculations or Yosys results, to be replaced by simulation and Vivado
+reports.
+
+## Status
+
+| Part | Files | Status |
+|---|---|---|
+| MAC and PE | `rtl/mac.v`, `rtl/pe.v` | passes simulation (2,800 cases) |
+| Acting engine | `rtl/pe_bank.v`, `rtl/act_engine.v` | passes simulation (800 cases each for 16, 32 and 64 PEs) |
+| Fixed-point physics model | | next |
+| Physics pipeline, replay buffer, training engine, instruction control | | not started |
+| Vivado build and board test | | not started |
+
+Simulation results are compared bit for bit with `model/dnn_fixed.py`. The
+acting engine uses a simple fixed controller for now; the instruction-driven
+control unit below comes later.
+
+Acting engine, one observation to one action (time assumes 100 MHz, which
+Vivado has not confirmed yet):
+
+| PEs | Cycles (simulated) | Time |
+|---|---|---|
+| 16 | 372 | 3.72 us |
+| 32 | 228 | 2.28 us |
+| 64 | 156 | 1.56 us |
+
+Resources of the 32-PE acting engine on the board's XC7Z020 (Yosys estimate):
+
+| Resource | Used | Available |
+|---|---|---|
+| DSP | 32 | 220 |
+| 18 Kb BRAM | 32 | 280 |
+| Flip-flops | about 4,000 | 106,400 |
+| LUTs | about 9,000 | 53,200 |
 
 ## Goal
 
@@ -32,7 +64,8 @@ logic, and benchmark it against a CPU.
 1. Physics, neural network and training all run in the FPGA logic.
 2. The ARM processor only boots the board, starts a run and reads results.
    It is not in the training loop.
-3. Communication between ARM and logic uses AXI (the board is a Zynq).
+3. Communication between ARM and logic uses AXI (the board is a
+   Xilinx ZC702, Zynq-7000 XC7Z020).
 
 ## Neural network
 
@@ -199,7 +232,6 @@ trained 1000 episodes in 45-66 s, with two to four runs at once.
 
 ## Open questions
 
-- Exact board and part number (ZC702 = XC7Z020 assumed for budgets).
 - Optimizer: Adam or SGD with momentum.
 - Number format for training. For the forward pass, `model/dnn_fixed.py`
   shows data Q6.10 and weights Q4.12 (16 bits each) choose the same action as
