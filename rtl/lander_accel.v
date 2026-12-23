@@ -31,7 +31,8 @@ module lander_accel (
     input         [127:0] ld_obs,
     input         [1:0]  ld_action,
     input  signed [15:0] ld_reward,
-    // Progress
+    // Progress: reward, over and term are valid with step_done
+    output               step_done,
     output signed [31:0] reward,
     output               over
 );
@@ -40,6 +41,7 @@ module lander_accel (
     wire       is_phy = ext_cmd[3:1] == 0;
     assign replay_start = ext_start && !is_phy;
     assign replay_cmd   = ext_cmd;
+    assign step_done    = phy_done && ext_cmd[0];
 
     accel core (.clk(clk), .rst(rst), .prog_we(prog_we), .seed_we(seed_we), .wr_en(wr_en),
         .prog_addr(prog_addr), .prog_data(prog_data), .seed(seed), .wr_pe(wr_pe), .wr_addr(wr_addr),

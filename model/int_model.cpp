@@ -2,7 +2,7 @@
 // replay, SGD, target network). The RTL has to reproduce this bit for bit.
 //
 //   g++ -O3 -march=native -o int_model model/int_model.cpp
-//   ./int_model seed=0 [episodes=1000] [clip=4096] [eps=65536] [out=weights.txt]
+//   ./int_model seed=0 [episodes=1000] [clip=4096] [eps=65536] [out=weights.txt] [log=returns.txt] [cap=131072]
 //   ./int_model vec=1 npe=32     test vectors for rtl/opt_lane.v, rtl/optimizer.v and (npe=32) rtl/dnn_engine.v
 //
 // Formats (fraction bits): physics 32-bit F=20; data 16-bit 10; weights 16-bit 12;
@@ -222,7 +222,7 @@ struct Vectors {
 int main(int argc, char **argv) {
     map<string, string> op; for (int i = 1; i < argc; i++) if (char *e = strchr(argv[i], '=')) op[string(argv[i], e)] = e + 1;
     auto num = [&](const char *k, int d) { return op.count(k) ? atoi(op[k].c_str()) : d; };
-    const int EP = num("episodes", 1000), CLIP = num("clip", 4096), CAP = 1 << 17;
+    const int EP = num("episodes", 1000), CLIP = num("clip", 4096), CAP = num("cap", 1 << 17);
     if (op.count("cordic")) {                      // test vectors for rtl/cordic.v and their error
         FILE *f = fopen("tb/vectors/cordic.txt", "w"); Rng r{0xC0D1Cu};
         auto unif = [&](i32 m) { return i32(r.next() % (2u * m)) - m; };                   // uniform in [-m, m)
@@ -257,6 +257,7 @@ int main(int argc, char **argv) {
     vector<Sample> mem(CAP); static i32 h[4][B * 64], t[4][B * 64], d[4][B * 64], one[4][B * 64]; static i64 qo[B * 4];
     vector<i64> gw(64 * 64), gb(64); i64 cnt = 0, steps = 0, nclip = 0, msat = 0; u32 eps = num("eps", 65536); vector<double> rets; int solved = -1;
     auto greedy = [&](const i32 *o) { copy(o, o + 8, one[0]); forward(net, 1, one); return argmax(out); };
+    FILE *lg = op.count("log") ? fopen(op["log"].c_str(), "w") : nullptr;   // return of every episode, Q.20
     for (int ep = 1; ep <= EP; ep++) {
         i32 s[8], s2[8], r; bool term, end = false; i64 tot = 0; env.reset(s);
         while (!end) {
@@ -333,9 +334,11 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        if (lg) fprintf(lg, "%lld\n", (long long)tot);
         eps = max(655u, eps - ((eps * 41) >> 13)); rets.push_back(tot / double(1 << F));
         if (rets.size() >= 100 && solved < 0) { double v = 0; for (int k = 0; k < 100; k++) v += rets[rets.size() - 1 - k] / 100; if (v >= 200) solved = ep; }
     }
+    if (lg) fclose(lg);
     double last = 0; int nl = min(EP, 100); for (int k = 0; k < nl; k++) last += rets[EP - 1 - k] / nl;
     double sum = 0; int ok = 0; const int NE = 200; rng.s = 12345;
     for (int e = 0; e < NE; e++) {
