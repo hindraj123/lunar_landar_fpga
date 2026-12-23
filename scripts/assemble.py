@@ -2,6 +2,8 @@
 
     python3 scripts/assemble.py in.asm out.hex [NAME=value ...]
 
+An output name ending in .h gives a C array for sw/lander.c instead of a hex file.
+
 One instruction per line, ';' starts a comment. Values are Python expressions
 over constants and labels.
   NAME = expr            constant (a value on the command line wins)
@@ -120,5 +122,15 @@ def encode(line, names):
 
 if __name__ == "__main__":
     given = {k: int(v, 0) for k, v in (t.split("=") for t in sys.argv[3:])}
+    words = assemble(sys.argv[1], given)
     with open(sys.argv[2], "w") as f:
-        f.writelines(f"{w:016x}\n" for w in assemble(sys.argv[1], given))
+        if sys.argv[2].endswith(".h"):
+            name = os.path.splitext(os.path.basename(sys.argv[2]))[0]
+            while len(words) > 1 and words[-1] == 0 and words[-2] == 0:      # keep one halt
+                words.pop()
+            f.write(f"// Generated: python3 scripts/assemble.py {' '.join(sys.argv[1:])}\n")
+            f.write(f"static const unsigned long long {name}[{len(words)}] = {{\n")
+            f.writelines(f"    0x{w:016x}ULL,\n" for w in words)
+            f.write("};\n")
+        else:
+            f.writelines(f"{w:016x}\n" for w in words)

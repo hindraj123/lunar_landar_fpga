@@ -1,5 +1,5 @@
-// Control unit and DNN engine together. Still to be connected: the physics
-// pipeline and the replay buffer (ext_*, obs, ld_*).
+// Control unit and DNN engine together. rtl/lander_accel.v connects the physics and
+// rtl/lander_axi.v the replay buffer (ext_*, obs, ld_*).
 module accel (
     input                clk, rst,
     // Setup, only while busy is 0: program, random seed, initial weights
