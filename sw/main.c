@@ -1,6 +1,7 @@
-// Bare-metal program for the ZC702: one training run of 1000 episodes and 200
-// evaluation episodes in the accelerator; results go to the UART as text.
-// The ARM only starts the runs and prints. Address map: scripts/build_zc702.tcl
+// Bare-metal program for the ZC702 (ARM) and the KC705 (MicroBlaze): one training run
+// of 1000 episodes and 200 evaluation episodes in the accelerator; results go to the
+// UART as text. The processor only starts the runs and prints.
+// Address maps: scripts/build_zc702.tcl, scripts/build_kc705.tcl
 #include "lander.h"
 #include "dqn.h"
 #include "eval.h"
@@ -9,9 +10,13 @@
 #include "xil_printf.h"
 
 #define LANDER_BASE 0x43C00000u
+#ifdef __MICROBLAZE__
+#define REPLAY_BASE 0x80000000u                    // start of the DDR3; this program is in block RAM
+#else
 #define REPLAY_BASE 0x10000000u                    // 8 MB of DRAM, far above this program
+#endif
 #define REPLAY_SIZE (64u << 17)
-#define CLOCK_MHZ   100                            // FCLK_CLK0
+#define CLOCK_MHZ   100                            // accelerator clock, both boards
 #define HIDDEN      64
 #ifndef SEED
 #define SEED        0
