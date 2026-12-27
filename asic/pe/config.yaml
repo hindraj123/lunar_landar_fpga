@@ -1,0 +1,24 @@
+# Chip layout of one processing element (rtl/pe.v with its MAC) in SkyWater 130 nm.
+# LibreLane: Yosys and OpenROAD make the layout, Magic writes the GDS and checks
+# the design rules, Netgen compares layout and netlist. Run with asic/run.sh pe
+DESIGN_NAME: pe_chip
+VERILOG_FILES:
+  - dir::../../rtl/mac.v
+  - dir::../../rtl/pe.v
+  - dir::pe_chip.v
+CLOCK_PORT: clk
+CLOCK_PERIOD: 10                 # ns: 100 MHz, as on the FPGA
+
+FP_CORE_UTIL: 45                 # percent of the core area filled with cells
+
+# Power grid: closer straps than the default, because the block is small
+PDN_VOFFSET: 5
+PDN_HOFFSET: 5
+PDN_VWIDTH: 2
+PDN_HWIDTH: 2
+PDN_VPITCH: 40
+PDN_HPITCH: 40
+
+PRIMARY_GDSII_STREAMOUT_TOOL: magic
+RUN_MAGIC_DRC: true
+RUN_LVS: true
