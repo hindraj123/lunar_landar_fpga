@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Lander netlist</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template:44px 1fr / 270px 1fr;font:13px -apple-system,"Segoe UI",sans-serif;color:#1c2733;background:#fff}
+header{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:0 12px;background:#eef1f4;border-bottom:1px solid #c5ccd3}
+#path{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#path a{color:#0b5cad;cursor:pointer}
+button,input{font:inherit;height:28px;border:1px solid #aab4be;border-radius:4px;background:#fff;color:inherit;padding:0 10px}
+button.on{background:#0b5cad;border-color:#0b5cad;color:#fff}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,.row:focus-visible{outline:2px solid #0b5cad;outline-offset:1px}
+aside{display:flex;flex-direction:column;border-right:1px solid #c5ccd3;min-height:0}
+#tree{flex:1;overflow:auto;padding:6px 0}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+.row:hover{background:#eef1f4}.row.on{background:#d5e6f7}
+.row span:first-child{overflow:hidden;text-overflow:ellipsis}.row i{font-style:normal;color:#66727e}.row span:last-child{color:#66727e;font-variant-numeric:tabular-nums}
+#info{border-top:1px solid #c5ccd3;padding:10px;height:38%;overflow:auto;overflow-wrap:anywhere}
+#info h2{font-size:13px;margin:0 0 6px}#info table{border-collapse:collapse;width:100%}#info td{padding:1px 6px 1px 0;vertical-align:top}#info td:first-child{color:#66727e}
+#view{overflow:hidden;position:relative;cursor:grab}#view:active{cursor:grabbing}
+svg{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+#legend{position:absolute;left:10px;bottom:8px;color:#55616d;background:#fffd;padding:3px 7px;pointer-events:none}
+.e path{fill:none;stroke:#3f7d4e;stroke-width:1}.e.bus path{stroke-width:2}.e.logic path{stroke-dasharray:5 3;stroke:#7b8894}
+.e path.hit{stroke:transparent;stroke-width:9;stroke-dasharray:none}
+.e.hot path:not(.hit){stroke:#d9480f;stroke-width:2.6}
+.n .s{fill:#fff;stroke:#34495e;stroke-width:1.2}.n.block .s{fill:#fff8dc;stroke:#8a6d1d}.n.reg .s{fill:#e3eefb;stroke:#2b5c94}.n.mem .s{fill:#e9e3f7;stroke:#5d4497}
+.n.in .s,.n.out .s{fill:#e4f3e7;stroke:#3f7d4e}.n.hot .s{stroke:#d9480f;stroke-width:2.6}.n.block{cursor:pointer}
+text{font:10.5px Menlo,monospace;fill:#1c2733}.t1{font-weight:700;font-size:12px}.t2{fill:#66727e}.tag{fill:#a03d00;font-size:9px}
+</style></head><body>
+<header><div id="path"></div><input id="find" placeholder="Find a name, Enter" aria-label="Find a block, register or signal">
+<button id="overview">Overview</button><button id="full">Every cell</button><button id="fit">Fit</button></header>
+<aside><div id="tree"></div><div id="info"></div></aside>
+<div id="view"><svg><g id="world"></g></svg><div id="legend"></div></div>
+<script>
+const D = /*DATA*/null;
+const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const svg = $("svg"), world = $("#world"), num = v => v.toLocaleString("en-US");
+let path = [["top", "top"]], kind = "full", V, cam = { x: 0, y: 0, z: 1 }, found = "", foundAt = 0, wired;
+const mod = () => path.at(-1)[1];
+
+function drawTree() {
+    const rows = [], walk = (name, type, n, p) => {
+        rows.push(`<div class="row${p.map(x => x[0]).join("/") === path.map(x => x[0]).join("/") ? " on" : ""}" tabindex="0" style="padding-left:${10 + (p.length - 1) * 13}px" data-p="${esc(JSON.stringify(p))}"><span>${esc(name)} <i>${name === type ? "" : esc(type)}${n > 1 ? " ×" + n : ""}</i></span><span>${num(D[type].use[0])}</span></div>`);
+        for (const [k, t, c] of D[type].kids) if (D[t]) walk(k, t, c, [...p, [k, t]]);
+    };
+    walk("top", "top", 1, [["top", "top"]]);
+    $("#tree").innerHTML = `<div class="row" style="cursor:default"><i>Module</i><span>LUTs each</span></div>` + rows.join("");
+}
+function shape(n) {
+    const { w, h } = n;
+    switch (n.k) {
+        case "and": return `<path class="s" d="M0 0H${w / 2}A${w / 2} ${h / 2} 0 0 1 ${w / 2} ${h}H0Z"/>`;
+        case "or": return `<path class="s" d="M0 0H${w * .35}Q${w * .8} ${h * .05} ${w} ${h / 2}Q${w * .8} ${h * .95} ${w * .35} ${h}H0Q${w * .2} ${h / 2} 0 0Z"/>`;
+        case "not": return `<path class="s" d="M0 0L${w - 7} ${h / 2}L0 ${h}Z"/><circle class="s" cx="${w - 3.5}" cy="${h / 2}" r="3.5"/>`;
+        case "mux": return `<path class="s" d="M0 0L${w} ${h * .2}V${h * .8}L0 ${h}Z"/>`;
+        case "in": case "out": return `<path class="s" d="M0 0H${w - 10}L${w} ${h / 2}L${w - 10} ${h}H0Z"/>`;
+        default: return (n.c > 1 ? `<rect class="s" x="6" y="-6" width="${w}" height="${h}"/><rect class="s" x="3" y="-3" width="${w}" height="${h}"/>` : "") + `<rect class="s" width="${w}" height="${h}"/>`;
+    }
+}
+function drawNode(n, i) {
+    const named = n.k === "block" || n.k === "mem"; let s = shape(n);
+    const text = (x, y, t, c = "", a = "start") => t ? `<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${esc(t)}</text>` : "";
+    if (n.k === "in" || n.k === "out") s += text(8, 15, n.t);
+    else if (named) s += text(8, 16, n.t || "memory", "t1") + text(8, 31, (n.k === "mem" ? "memory" : n.m) + (n.c > 1 ? "  ×" + n.c : ""), "t2") + `<path class="s" d="M0 38H${n.w}"/>`;
+    else if (n.k === "reg") s += text(n.w / 2, n.h + 11, n.t.length > 24 ? n.t.slice(0, 23) + "…" : n.t, "", "middle");
+    else if (n.k === "op") s += text(n.w / 2, n.h / 2 + 4, n.op || n.m.slice(1), "t1", "middle");
+    for (const [pi, [name, out, x, y, w, tag]] of n.p.entries()) {
+        if (named) s += text(out ? x - 6 : 6, y + 4, name, "", out ? "end" : "start");
+        else if (n.k === "reg") s += text(out ? x - 4 : 5, y + 4, name === "CLK" ? "▷" : name === "SRST" || name === "ARST" ? "R" : name === "EN" ? "CE" : name, "", out ? "end" : "start");
+        else if (n.k === "mux" && !out) s += text(4, y + 3, { A: "0", B: "1", S: "S" }[name], "t2");
+        if (tag) s += `<path d="M${x} ${y}h${out ? 6 : -6}" stroke="#a03d00"/>` + text(out ? x + 9 : -9, wired.has(i + "." + pi) ? y - 3 : y + 3, tag.length > 32 ? tag.slice(0, 31) + "…" : tag, "tag", out ? "start" : "end");
+    }
+    return `<g class="n ${n.k}" data-n="${i}" transform="translate(${n.x} ${n.y})">${s}</g>`;
+}
+function draw() {
+    const m = D[mod()]; V = m[kind] || m.overview || m.full; if (V === m.overview) kind = "overview"; else kind = "full";
+    wired = new Set(V.edges.flatMap(e => [e[0] + "." + e[1], e[2] + "." + e[3]]));
+    world.innerHTML = V.edges.map((e, i) => {
+        const p = e[7]; let d = `M${p[0]} ${p[1]}`; for (let k = 2; k < p.length; k += 2) d += `L${p[k]} ${p[k + 1]}`;
+        return `<g class="e${e[4] > 1 ? " bus" : ""}${e[5] ? " logic" : ""}" data-e="${i}"><path d="${d}"/><path class="hit" d="${d}"/></g>`;
+    }).join("") + V.nodes.map(drawNode).join("");
+    for (const k of ["overview", "full"]) { $("#" + k).className = k === kind ? "on" : ""; $("#" + k).disabled = !m[k]; }
+    $("#path").innerHTML = path.map(([n], i) => `<a data-i="${i}">${esc(n)}</a>`).join(" / ") + (mod() === path.at(-1)[0] ? "" : ` &nbsp;(${esc(mod())})`);
+    $("#legend").textContent = kind === "full" ? "Thick wire: bus. Orange text: constant, or a signal joined by name. Double-click a yellow block to open it."
+        : "Registers, memories and blocks only. Dashed: passes through logic. ×N: repeated part drawn once. Clocks, resets and register enables are not drawn.";
+    drawTree(); about(); fit();
+}
+const table = r => "<table>" + r.filter(x => x[1] !== "" && x[1] != null).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("") + "</table>";
+function about() {
+    const m = D[mod()], u = m.use;
+    $("#info").innerHTML = `<h2>${esc(mod())}</h2>` + table([["Cells drawn", num(m.cells)], ["LUTs", num(u[0])], ["Flip-flops", num(u[1])], ["Block RAMs", u[2]], ["DSPs", u[3]]]) + "<p>LUTs are counted before pairs are packed together.</p>";
+}
+function clear() { world.querySelectorAll(".hot").forEach(x => x.classList.remove("hot")); }
+const hot = (t, i) => world.querySelector(`[data-${t}="${i}"]`).classList.add("hot");
+function pickEdge(i) {
+    clear(); const a = V.edges[i], to = [];
+    V.edges.forEach((e, k) => { if (e[0] === a[0] && e[1] === a[1]) { hot("e", k); hot("n", e[2]); to.push(who(e[2]) + "." + V.nodes[e[2]].p[e[3]][0]); } });
+    hot("n", a[0]);
+    $("#info").innerHTML = `<h2>${esc(a[6] || "Wire")}</h2>` + table([["Bits", V.nodes[a[0]].p[a[1]][4]], ["From", who(a[0]) + "." + V.nodes[a[0]].p[a[1]][0]], ["To", to.join(", ")]]);
+}
+const who = i => { const n = V.nodes[i]; return n.t || n.m.replace("$", "") + (n.s ? " (" + n.s + ")" : ""); };
+function pickNode(i) {
+    clear(); hot("n", i); V.edges.forEach((e, k) => { if (e[0] === i || e[2] === i) hot("e", k); });
+    const n = V.nodes[i], io = o => n.p.filter(p => p[1] === o).map(p => p[0] + (p[4] > 1 ? `[${p[4]}]` : "") + (p[5] ? " = " + p[5] : "")).join(", ");
+    $("#info").innerHTML = `<h2>${esc(who(i))}</h2>` + table([["Type", n.m.replace("$", "")], ["Copies", n.c > 1 ? n.c : ""], ["Bits in total", n.b], ["Source", n.s], ["Inputs", io(0)], ["Outputs", io(1)]]);
+}
+const place = () => world.setAttribute("transform", `translate(${cam.x} ${cam.y}) scale(${cam.z})`);
+function fit() {
+    const r = svg.getBoundingClientRect(); cam.z = Math.min((r.width - 60) / V.w, (r.height - 90) / V.h, 1.4);
+    cam.x = (r.width - V.w * cam.z) / 2; cam.y = (r.height - V.h * cam.z) / 2; place();
+}
+function go(p) { path = p; const m = D[mod()]; kind = m.full && m.cells <= 60 ? "full" : "overview"; draw(); }
+function enter(i) { const n = V.nodes[i]; if (n.k === "block" && D[n.m]) go([...path, [n.t.replace(/\[\d+\]/g, "[*]"), n.m]]); }
+function zoom(f, x, y) { const z = Math.min(4, Math.max(.01, cam.z * f)); f = z / cam.z; cam.x = x - (x - cam.x) * f; cam.y = y - (y - cam.y) * f; cam.z = z; place(); }
+svg.addEventListener("wheel", e => {
+    e.preventDefault(); const r = svg.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey || (!e.deltaX && Math.abs(e.deltaY) >= 100)) zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), e.clientX - r.left, e.clientY - r.top);
+    else { cam.x -= e.deltaX; cam.y -= e.deltaY; place(); }
+}, { passive: false });
+let gz = 1; svg.addEventListener("gesturestart", e => { e.preventDefault(); gz = 1; });
+svg.addEventListener("gesturechange", e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.scale / gz, e.clientX - r.left, e.clientY - r.top); gz = e.scale; });
+let drag = null;
+svg.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+window.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag = { x: e.clientX, y: e.clientY, moved: true }; cam.x += dx; cam.y += dy; place(); });
+window.addEventListener("pointerup", () => { setTimeout(() => drag = null); });
+svg.addEventListener("click", e => { if (drag && drag.moved) return; const n = e.target.closest("[data-n]"), w = e.target.closest("[data-e]"); if (n) pickNode(+n.dataset.n); else if (w) pickEdge(+w.dataset.e); else { clear(); about(); } });
+svg.addEventListener("dblclick", e => { const n = e.target.closest("[data-n]"); if (n) enter(+n.dataset.n); });
+$("#tree").addEventListener("click", e => { const r = e.target.closest("[data-p]"); if (r) go(JSON.parse(r.dataset.p)); });
+$("#tree").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.p) go(JSON.parse(e.target.dataset.p)); });
+$("#path").addEventListener("click", e => { if (e.target.dataset.i) go(path.slice(0, +e.target.dataset.i + 1)); });
+$("#fit").onclick = fit; for (const k of ["overview", "full"]) $("#" + k).onclick = () => { kind = k; draw(); };
+$("#find").addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.value) return; const q = e.target.value.toLowerCase(), hits = [];
+    V.nodes.forEach((n, i) => { if ((n.t + " " + n.m).toLowerCase().includes(q)) hits.push(["n", i, n.x + n.w / 2, n.y + n.h / 2]); });
+    V.edges.forEach((x, i) => { if (x[6].toLowerCase().includes(q)) hits.push(["e", i, x[7][0], x[7][1]]); });
+    if (!hits.length) { clear(); $("#info").innerHTML = `<h2>Not found</h2>Nothing in this view of ${esc(mod())} is called “${esc(e.target.value)}”.`; return; }
+    foundAt = q === found ? (foundAt + 1) % hits.length : 0; found = q; const h = hits[foundAt], r = svg.getBoundingClientRect();
+    h[0] === "n" ? pickNode(h[1]) : pickEdge(h[1]); cam.z = Math.max(cam.z, .9); cam.x = r.width / 2 - h[2] * cam.z; cam.y = r.height / 2 - h[3] * cam.z; place();
+});
+window.addEventListener("resize", fit);
+const start = decodeURIComponent(location.hash.slice(1)); if (D[start]) go([[start, start]]); else go(path);
+</script></body></html>

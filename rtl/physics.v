@@ -36,7 +36,8 @@ module physics (
     wire [35:0] ir;
     reg         running, ir_valid;
     reg         flag;
-    physics_rom rom (.clk(clk), .addr(pc), .data(ir));
+    wire [9:0]  reset_pc, step_pc;             // first instruction of each program
+    physics_rom rom (.clk(clk), .addr(pc), .data(ir), .reset_pc(reset_pc), .step_pc(step_pc));
     wire [4:0]  op  = ir_valid ? ir[32:28] : NOP;
     wire [6:0]  dst = ir[27:21];
     wire        is_br = op == BR;
@@ -61,7 +62,7 @@ module physics (
                 running  <= 1;
                 act_we   <= !reset_episode;
                 action_r <= action;
-                pc       <= reset_episode ? rom.RESET : rom.STEP;
+                pc       <= reset_episode ? reset_pc : step_pc;
                 prev_obs <= obs;
             end
             ir_valid <= 0;

@@ -308,8 +308,9 @@ module dnn_engine (
 
     // ---------------- Backward: add over the PEs, round, saturate, ReLU gradient ----------------
     reg  signed [37:0] tree [1:63];            // node m adds nodes 2m and 2m+1; leaves 32..63
-    always @* for (n = 0; n < N; n = n + 1)
-        tree[32+n] = (two_out || n <= last_lane) ? sum_all[n*48 +: 38] : 38'd0;
+    integer leaf;
+    always @* for (leaf = 0; leaf < N; leaf = leaf + 1)
+        tree[32+leaf] = (two_out || leaf <= last_lane) ? sum_all[leaf*48 +: 38] : 38'd0;
     generate for (k = 1; k < N; k = k + 1) begin : g_tree
         always @(posedge clk) tree[k] <= tree[2*k] + tree[2*k+1];
     end endgenerate

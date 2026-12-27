@@ -16,7 +16,9 @@
 #define REPLAY_BASE 0x10000000u                    // 8 MB of DRAM, far above this program
 #endif
 #define REPLAY_SIZE (64u << 17)
+#ifndef CLOCK_MHZ
 #define CLOCK_MHZ   100                            // accelerator clock, both boards
+#endif
 #define HIDDEN      64
 #ifndef SEED
 #define SEED        0

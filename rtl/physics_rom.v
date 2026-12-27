@@ -3,9 +3,10 @@
 module physics_rom (
     input             clk,
     input      [9:0]  addr,
-    output reg [35:0] data
+    output reg [35:0] data,
+    output     [9:0]  reset_pc, step_pc
 );
-    localparam [9:0] RESET = 0, STEP = 176;
+    assign reset_pc = 0, step_pc = 176;
     (* rom_style = "block" *) reg [35:0] rom [0:1023];
     always @(posedge clk) data <= rom[addr];
     integer i;
